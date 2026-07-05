@@ -1,0 +1,35 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Users can read/write only their own profile and sub-collections.
+    match /users/{userId} {
+      allow read, update: if request.auth != null && request.auth.uid == userId;
+      allow create: if request.auth != null && request.auth.uid == userId;
+
+      match /trusted_contacts/{contactId} {
+        allow read, write: if request.auth != null && request.auth.uid == userId;
+      }
+    }
+
+    // SOS alerts: the owner can create/update their own alert.
+    // Trusted contacts (identified via a Cloud Function-issued custom
+    // claim or a shared link token in a production build) read via a
+    // server-verified path - this rule covers the owner's own access;
+    // extend it with your own contact-verification scheme before going
+    // to production with contact-side read access.
+    match /sos_alerts/{alertId} {
+      allow create: if request.auth != null && request.resource.data.userId == request.auth.uid;
+      allow read, update: if request.auth != null && resource.data.userId == request.auth.uid;
+    }
+
+    // Incident reports: anyone signed in can read (it's a public safety
+    // map) and create; only server-side logic should allow edits.
+    match /incident_reports/{incidentId} {
+      allow read: if request.auth != null;
+      allow create: if request.auth != null;
+      allow update: if false;
+      allow delete: if false;
+    }
+  }
+}
